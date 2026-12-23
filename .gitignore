@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+*.db
+
+# Local development files
+.pytest_cache/
+*.pyc
+*.sqlite
+*.sqlite3
+
+# Official competition dataset
+data/official/
