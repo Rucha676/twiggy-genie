@@ -106,7 +106,7 @@ Only select catalogue dish IDs from a suitable result. Carry request-specific co
 
 The above example dish is vegetarian and costs ₹286, but its ETA depends on location. Add the actual user's requested ETA constraint when applicable.
 
-Call preview and show the returned cart. Place only after the human confirms; pass `{"confirmation_id":"<returned ID>"}`. Above ₹2,000 the first place call consumes the first ID and returns RECONFIRM_REQUIRED; display the warning and wait for a new explicit confirmation before submitting the second ID. Direct MCP bearer clients can submit IDs themselves; the server cannot independently verify their human's consent. Do not expose the placement tool to a Genie model until genuine consent is recorded.
+Call preview and show the returned cart. Place only after the human confirms; pass `{"confirmation_id":"<returned ID>"}`. Above ₹2,000 the first place call consumes the first ID and returns RECONFIRM_REQUIRED; display the warning and wait for a new explicit confirmation before submitting the second ID. Direct MCP bearer clients can submit IDs themselves; the server cannot independently verify their human's consent. Genie does not expose the placement tool to its LLM; server code calls it after genuine consent.
 
 ### Commerce business rules / assumptions
 
@@ -179,3 +179,53 @@ A valid confirmation ID proves a valid recent cart preview, not actual human agr
 
 ### Module 3 measured verification
 Linux/Python 3.12.16: 76 passed, 3 warnings, 34.88 seconds. MCP Python client tested through real local TCP transport. MCP Inspector CLI 2.20.0 independently discovered 13 tools and successfully called view_cart. See MODULE3_TEST_RESULTS.md. These are engineering tests, not the official 40 LLM evaluations.
+
+## Genie conversational agent (Module 4)
+
+Genie uses Gemini's native function-calling API to plan, and the official MCP SDK client to discover and execute the **same authenticated /mcp tools**. The internal HTTP protocol runs through ASGI transport rather than requiring a public self-call. The external MCP endpoint remains independently usable.
+
+### Local setup (Windows PowerShell)
+
+1. Obtain a Gemini key from https://aistudio.google.com/apikey. Free-tier capacity and eligibility depend on the project and model. Do not enable billing unless you intend to pay.
+2. Open the existing private `.env` in the project root (do not overwrite your database settings). Add:
+   ```dotenv
+   GEMINI_API_KEY=YOUR_REAL_KEY
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   ```
+   The public `.env.example` has an empty key. Never send/commit the key or use it in browser JavaScript.
+3. From the project root:
+   ```powershell
+   .\.venv\Scripts\python -m alembic upgrade head
+   .\.venv\Scripts\python -m pytest -q
+   .\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+   ```
+4. In a second terminal:
+   ```powershell
+   .\.venv\Scripts\python -m scripts.genie_smoke
+   ```
+   The live smoke test uses a synthetic evaluator profile and requests a recommendation, not an order. A passing result demonstrates a real provider response and successful actual MCP search, not the official forty-intent evaluation. Unit/integration tests do not require a real API key. If the smoke test reports LLM_QUOTA, LLM_AUTH or LLM_MODEL, check AI Studio quota, key/project and model availability instead of repeatedly retrying. Do not confuse a configured key with guaranteed free-tier access.
+
+### Authenticated chat API
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | /api/chat | Current user's bounded history and pending preview |
+| POST | /api/chat | Send a message, receive JSON reply, actual MCP trace, metrics and pending consent |
+| POST | /api/chat/stream | Same turn, via SSE events: session, tool_start, tool_result, final (or error) |
+
+All use Authorization: Bearer. First send `{"message":"Recommend spicy vegetarian food under 300"}`. The response has a session_id; include it on subsequent turns. History is persisted per user (last 20 messages); current cart and orders are always authoritative in the shared commerce database. Stream events report completed real tool actions, not generated reasoning or simulated progress. The final reply arrives as a complete text event, not per-token provider streaming.
+
+If checkout is requested, a verified preview returns pending_confirmation with an opaque **public reference** id, stage, cart, and expires_at. A UI can submit:
+```json
+{"session_id":"<session_id>","action":"confirm","confirmation_ref":"<pending_confirmation.id>"}
+```
+Use action decline to reject. Alternatively, submit a new separate message "yes" with session_id. The server intercepts exact affirmative messages; text containing modifications cannot place an order. For totals above ₹2,000 the first confirmation returns a fresh pending_confirmation with stage 2; the user must explicitly confirm again. A stale reference or changed cart fails closed. The final order is generated only from actual MCP placement result. Pending secrets never appear in model messages, UI responses, or traces. The LLM does not get the placement function declaration. A separate authenticated client can still use external /mcp place_order as documented, so the external human-consent contract remains its responsibility.
+
+### Agent operation and privacy
+
+- Native function schemas are discovered through MCP, with a model-callable allowlist. Model requests for unknown/forbidden tools cannot execute. Original Gemini function-call parts (including thought signatures and IDs) are preserved within the current turn for provider protocol correctness. Thought text/signatures are not included in public replies or history.
+- Six model calls, fourteen MCP calls and an approximately 110-second overall turn limit bound cost/latency; there are no automatic mutation retries. Provider errors are sanitized and visible. If a request fails after cart edits, inspect cart and recent orders before retrying. Per-process rate limiting is not a distributed quota service.
+- Metrics report tool duration, end-to-end elapsed time, model calls and provider-reported input/output/thinking token counts. estimated_paid_usd is an approximate comparison at the documented Gemini 3.5 Flash-Lite paid rate ($0.30 input / $2.50 output incl. thinking per 1M, checked Dec 24 2026); it is not an actual bill. Missing provider usage is marked via usage_reported_calls; other models have no price estimate.
+- The model sees the user's chat text, a bounded recent history, diet, city, budget, allergens, and relevant tool results. The application does not send account passwords, bearer credentials, checkout capabilities, email, address or coordinates in profile context. Users should not type personal information into chat; Gemini free-tier data handling is subject to its own terms. This is a simulated food-ordering system, not a medical allergy guarantee or real purchase platform.
+- Additional common text restrictions are extracted conservatively and persisted through MCP. More complex requests are interpreted by the LLM and checked by the commerce service; arbitrary natural language is not formally verified. The database lease blocks overlapping chatbot turns for one user; external REST/MCP cart changes remain protected by cart revisions/fingerprints. Short-lived raw pending capabilities are server-only in the DB (the underlying commerce proofs are hashed); secure database access is required. The single active conversation per user is a deliberate MVP choice.
+- Official dataset remains unchanged. Live provider behavior and all 40 official intents must be evaluated separately. Provider configuration: https://ai.google.dev/gemini-api/docs/pricing and https://ai.google.dev/gemini-api/docs/function-calling.

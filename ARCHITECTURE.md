@@ -23,3 +23,22 @@ flowchart TD
 
 ## Limitations
 MCP is tested over local TCP HTTP, not publicly deployed. No LLM agent, UI, actual shipping/payment, full operational load testing or official evaluation yet. Local tests exercise SQLite; PostgreSQL DDL compilation is not live verification. See README and DECISIONS for explicit assumptions.
+
+## Genie (Module 4)
+```text
+Authenticated UI / API client
+      | POST /api/chat or /api/chat/stream
+      v
+  Chat API --------> user-scoped chat history + short-lived consent (DB)
+      |
+      v
+  Bounded Genie orchestrator <--> Gemini native function calling
+      |                              (never receives checkout capability)
+      | official MCP ClientSession + Streamable HTTP via ASGI transport
+      v
+   /mcp -> auth -> shared commerce guardrails -> SQLite/PostgreSQL
+      ^
+      |
+  Explicit human confirm handler (not the LLM) -> place_order
+```
+SSE emits real tool start/result plus final answer/metrics. Every chat turn acquires a short database lease, releases DB transactions before provider/tool requests and revokes previous pending consent. A successful verified preview stops the model loop and gives the UI a safe reference. The actual placement proof is only kept server-side for the next explicit confirmation. Commerce validates proof expiry, cart revision and fingerprint, and also enforces second confirmation for high value.

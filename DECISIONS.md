@@ -35,3 +35,11 @@
 - All eight required tools retain their exact names. Five supplementary tools support safe cart edits, constraint persistence and order references; output fields use shared typed models. Tool errors retain structured business error codes.
 - Database operations run in a threadpool; no blocking SQL in the async event loop. Error messages avoid unexpected DB details.
 - Confirmation proof is not evidence that a human clicked yes. Agent layer will control when placement is enabled; direct external clients are responsible for human confirmation.
+
+## Module 4 — native LLM tool-calling and consent
+- Use Gemini native REST API on top of already-pinned httpx instead of adding a second SDK dependency; preserve full model parts for function response validation. Model configurable through GEMINI_MODEL; default gemini-3.5-flash-lite has a documented free tier, subject to the user's project access and quota.
+- Reuse the official MCP SDK client; internal ASGI HTTP avoids public callback networking and preserves MCP serialization, auth and typed tools. No direct commerce-service shortcut for agent actions.
+- Never give the model place_order. Intercept exact new human affirmations or UI-confirm action bound to current preview reference. Two distinct confirmations for totals above ₹2,000; stale previews and decline fail closed. A new message consumes/revokes the previous pending state. Keep capability server-side, short-lived. One bounded conversation per user with DB lease to avoid conflicting parallel chat turns.
+- Stream actual tool start/completion and a final reply via SSE, not token-level generation. Include measured latency and reported token usage; approximate paid-rate estimate only, not a charge estimate for free-tier users.
+- Profile restrictions come from authentication and commerce; common explicit text constraints are added deterministically before tools, semantic intent remains model-driven. Unknown allergies cannot be certified using fictional catalogue data. Prompt guidance does not replace service enforcement.
+- Limit calls/time and avoid retries for mutations; do not invent a successful order after an uncertain response. No live provider key used in workspace tests. Validate on the user's machine before deployment and official evaluation.
