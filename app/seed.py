@@ -1,13 +1,15 @@
 """Idempotent, single-transaction seed. Usage: python -m app.seed"""
-import os
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.dataset import load
+from app.config import Settings
+from app.db import make_engine
 from app.models import Base, Dish, DishAllergen, Restaurant
 
-def seed(engine):
+def seed(engine, *, create_tables=True):
     restaurants, dishes = load()
-    Base.metadata.create_all(engine)  # Alembic replaces this in Module 1
+    if create_tables:
+        Base.metadata.create_all(engine)  # isolated Module 0 tests only
     with Session(engine) as s, s.begin():
         existing = (s.scalars(select(Restaurant)).all(), s.scalars(select(Dish)).all())  # avoids per-row lookups
         for r in restaurants:
@@ -20,4 +22,8 @@ def seed(engine):
         return tuple(s.scalar(select(func.count()).select_from(m)) for m in (Restaurant, Dish, DishAllergen))
 
 if __name__ == "__main__":
-    print("restaurants, dishes, allergen rows:", seed(create_engine(os.getenv("DATABASE_URL", "sqlite:///twiggy.db"))))
+    engine = make_engine(Settings.from_env().database_url)
+    try:
+        print("restaurants, dishes, allergen rows:", seed(engine, create_tables=False))
+    finally:
+        engine.dispose()

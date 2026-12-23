@@ -1,13 +1,15 @@
 .env
+.env.*
+!.env.example
 .venv/
 __pycache__/
-*.db
-
-# Local development files
-.pytest_cache/
 *.pyc
+*.db
 *.sqlite
 *.sqlite3
-
-# Official competition dataset
+.pytest_cache/
+.coverage
+htmlcov/
+node_modules/
+dist/
 data/official/
