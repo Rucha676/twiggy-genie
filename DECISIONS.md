@@ -27,3 +27,11 @@
 - Preview generates opaque five-minute, one-use proof bound to cart revision and a hash of its full snapshot plus profile. Every placement revalidates. Above ₹2,000 the first proof is consumed and replaced by a second; human consent must still be managed by Genie or external assistant.
 - Serialize commerce writes using a per-user database row update inside the transaction. Unique order confirmation digest prevents double insertion. Concurrent SQLite smoke test validates no duplicate order; live PostgreSQL is still untested.
 - Order items retain price/diet/allergen snapshots and a simulated time-based state machine. No real transaction/payment.
+
+## Module 3 — MCP
+- Official MCP Python SDK pinned to 1.29.0, mounted at exact /mcp; stateless Streamable HTTP with JSON response mode. We chose no session IDs because all mutable user state lives in the database.
+- Authenticate every MCP HTTP request including initialization and discovery; re-authenticate per tool execution. Bearer tokens are shared with REST, with no fake OAuth issuer or LLM-supplied user ID.
+- SDK host/origin verification enabled; explicit deployment hostname and trusted origin configuration required. Localhost defaults only. Future routes must precede final root mount.
+- All eight required tools retain their exact names. Five supplementary tools support safe cart edits, constraint persistence and order references; output fields use shared typed models. Tool errors retain structured business error codes.
+- Database operations run in a threadpool; no blocking SQL in the async event loop. Error messages avoid unexpected DB details.
+- Confirmation proof is not evidence that a human clicked yes. Agent layer will control when placement is enabled; direct external clients are responsible for human confirmation.

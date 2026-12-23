@@ -2,7 +2,7 @@
 
 India AI Open 2026 — AI Engineer (Build). Fictional food-ordering service.
 
-**Current milestone:** Module 2, catalogue, authentication, commerce, carts, confirmations and order simulation. MCP transport, Genie agent, frontend, official LLM evaluation and public deployment are not implemented yet.
+**Current milestone:** Module 3, catalogue, authentication, commerce and authenticated MCP Streamable HTTP. Genie agent, frontend, official LLM evaluation and public deployment are not implemented yet.
 
 ## Local setup (Windows PowerShell)
 
@@ -73,7 +73,7 @@ The initial catalogue module was developed with Claude and locally verified by R
 
 ## Commerce API (Module 2)
 
-All endpoints below require an authenticated bearer token. REST and the planned MCP adapter share the same service functions in `app/commerce.py`.
+All endpoints below require an authenticated bearer token. REST and the MCP adapter share the same service functions in `app/commerce.py`.
 
 | Method | Route | Purpose |
 |---|---|---|
@@ -119,3 +119,63 @@ Call preview and show the returned cart. Place only after the human confirms; pa
 - Status transitions are accelerated for demos: 5/15/35/60 seconds to ACCEPTED/PREPARING/OUT_FOR_DELIVERY/DELIVERED. The simulator recalculates on tracking/list/cancel; no real delivery occurs. Cancellation is allowed before dispatch.
 - Local rate limiter is not a distributed production security control. Expired token/confirmation cleanup and realistic live PostgreSQL concurrency/load tests remain deployment follow-ups.
 
+
+
+## Remote MCP server (Module 3)
+
+The endpoint is exactly `/mcp` (Streamable HTTP, official Python SDK 1.29.0, stateless JSON responses). Authenticate **every** protocol request with `Authorization: Bearer <token>`. No OAuth authorization server is implemented: the competition's evaluator token contract and direct configured bearer headers are the supported flow.
+
+For local testing, install updated dependencies and start the API from the project root:
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal, run the real SDK network smoke test:
+```powershell
+.\.venv\Scripts\python -m scripts.mcp_smoke
+```
+The smoke script creates an isolated evaluator profile, verifies unauthorized access, initializes an actual MCP ClientSession over HTTP, discovers tools, checks an allergen trap, places a designated simulated test order, verifies tracking and rejects confirmation replay. It never prints the bearer token or confirmation secret. It does not use an LLM.
+
+### Manual connection with an MCP client
+
+While the backend is running, get a fresh test token in a separate PowerShell terminal:
+```powershell
+$profile = @{diet="veg"; allergens=@("peanuts"); city="Bengaluru"; budget=500} | ConvertTo-Json
+$token = (Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/eval/token -ContentType "application/json" -Body $profile).token
+```
+Use endpoint `http://127.0.0.1:8000/mcp` with Streamable HTTP and set the Authorization header to `Bearer <token>`. The token expires after the configured 24 hours by default. Never commit it, paste it publicly, or store it in the project README. The MCP Inspector CLI (requires Node.js/npm) can discover tools:
+```powershell
+npx -y @modelcontextprotocol/inspector --cli --server-url http://127.0.0.1:8000/mcp --transport http --method tools/list --header "Authorization: Bearer $token"
+```
+Or use MCP Inspector's UI and configure its HTTP transport and Authorization header, or configure a private remote MCP entry in Cursor.
+
+### MCP tool reference
+
+| Tool | Primary arguments | Result |
+|---|---|---|
+| search_restaurants | query, cuisine, city, diet, allergens, max_price, max_total, min_rating, max_eta_minutes, min_spice, max_spice, limit | Matching restaurants and dishes |
+| get_menu | restaurant_id, optional constraints | Eligible dishes and restaurant status |
+| add_to_cart | dish_id, quantity, optional constraints | Updated CartOut |
+| view_cart | none | CartOut |
+| preview_order | none | Cart, expiry, confirmation_id, reconfirmation flag |
+| place_order | confirmation_id | PLACED with order or RECONFIRM_REQUIRED with second ID |
+| track_order | order_id | OrderOut |
+| cancel_order | order_id | OrderOut |
+| update_cart_item | dish_id, quantity (0 removes) | CartOut |
+| replace_cart_item | old_dish_id, new_dish_id, optional quantity | CartOut |
+| set_cart_constraints | diet, allergens, max_total, max_eta_minutes | CartOut |
+| clear_cart | none | CartOut |
+| list_orders | none | Recent orders |
+
+All tools have discoverable SDK JSON input and output schemas. Error responses are marked as MCP errors with machine-readable code and context. The agent must explicitly persist request constraints via set_cart_constraints or add_to_cart, not only search. The server checks auth before initialize and tool discovery, then again during each tool execution. The server is stateless at the transport level: all persistent cart/order state is in the database. Tokens cannot choose another user by passing a user ID.
+
+### Deployment notes
+Set MCP_ALLOWED_HOSTS in the service environment to the actual public hostname(s), without schemes or paths. If a browser-based MCP client sends an Origin header, set MCP_ALLOWED_ORIGINS to its actual trusted origin(s); avoid blanket wildcards. The SDK's DNS rebinding protection remains enabled. Use HTTPS at the deployment edge. Do not expose the server with a raw public HTTP URL outside local development.
+
+The SDK mounts /mcp at the final root route. Register future REST/UI routes before that fallback mount (or mount the MCP-specific ASGI dispatcher explicitly).
+
+A valid confirmation ID proves a valid recent cart preview, not actual human agreement. External clients must obtain consent; Genie will enforce explicit confirmation independently of the LLM. All live catalogue and transactional checks remain in shared commerce code.
+
+### Module 3 measured verification
+Linux/Python 3.12.16: 76 passed, 3 warnings, 34.88 seconds. MCP Python client tested through real local TCP transport. MCP Inspector CLI 2.20.0 independently discovered 13 tools and successfully called view_cart. See MODULE3_TEST_RESULTS.md. These are engineering tests, not the official 40 LLM evaluations.

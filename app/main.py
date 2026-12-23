@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.api import router
 from app.commerce_api import router as commerce_router
 from app.commerce import CommerceError
+from app.mcp_server import create_mcp
 from app.config import Settings
 from app.db import make_engine, make_session_factory
 from app.models import Dish, Restaurant, User, Cart, CartItem, Confirmation, Order
@@ -49,13 +50,18 @@ def create_app(settings: Settings | None = None, *, engine=None) -> FastAPI:
     owned = engine is None
     engine = engine if engine is not None else make_engine(settings.database_url)
 
+    mcp, mcp_transport = create_mcp(engine)
+
     @asynccontextmanager
     async def lifespan(app):
-        yield
-        if owned:
-            engine.dispose()
+        try:
+            async with mcp.session_manager.run():
+                yield
+        finally:
+            if owned:
+                engine.dispose()
 
-    app = FastAPI(title="Twiggy Genie API", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="Twiggy Genie API", version="0.3.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
@@ -125,6 +131,9 @@ def create_app(settings: Settings | None = None, *, engine=None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(commerce_router)
+    # Root mount must be last: SDK defines exact /mcp route (no redirect).
+    app.mount("/", mcp_transport)
+    app.state.mcp = mcp
     return app
 
 
