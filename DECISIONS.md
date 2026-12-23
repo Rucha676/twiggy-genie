@@ -43,3 +43,10 @@
 - Stream actual tool start/completion and a final reply via SSE, not token-level generation. Include measured latency and reported token usage; approximate paid-rate estimate only, not a charge estimate for free-tier users.
 - Profile restrictions come from authentication and commerce; common explicit text constraints are added deterministically before tools, semantic intent remains model-driven. Unknown allergies cannot be certified using fictional catalogue data. Prompt guidance does not replace service enforcement.
 - Limit calls/time and avoid retries for mutations; do not invent a successful order after an uncertain response. No live provider key used in workspace tests. Validate on the user's machine before deployment and official evaluation.
+
+## Module 5 — real React UI and delivery
+- Use pinned React 19 + Vite 8, icon components, authored responsive CSS and one generated, illustrative food photograph. Do not attribute photos to fictional restaurants, invent ratings/prices, or create a proprietary app clone.
+- Build into frontend/dist and serve through FastAPI on the same origin. Keep source, lockfile and image in Git; do not commit generated dist/node_modules. Register UI routes before the MCP root mount; serve only fixed built assets and use an index CSP. No extra Python runtime dependencies or DB migrations.
+- Keep the established bearer contract and use tab-scoped sessionStorage; logout revokes tokens. This is not an HttpOnly-cookie session. The browser never receives the Gemini key.
+- Use real fetch SSE tool events, no fake progress. Live model responses remain full final messages, not token streams. Use server-approved cart reviews, separate human confirmation per high-value stage, no automatic retries on uncertain purchase results. Poll orders only while the Orders view is active.
+- Test real Chromium flows against a seeded temporary SQLite backend and actual MCP, injecting a scripted model only in the test script. Live provider verification on the user's machine and official eval still required; don't equate deterministic browser smoke with model accuracy.

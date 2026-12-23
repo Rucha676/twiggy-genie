@@ -1,0 +1,17 @@
+{
+  "name": "twiggy-genie-web",
+  "version": "0.5.0",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "type": "module",
+  "dependencies": {
+    "lucide-react": "0.468.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.0.0"
+  },
+  "private": true
+}

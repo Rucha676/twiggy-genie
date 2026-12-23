@@ -42,3 +42,15 @@ Authenticated UI / API client
   Explicit human confirm handler (not the LLM) -> place_order
 ```
 SSE emits real tool start/result plus final answer/metrics. Every chat turn acquires a short database lease, releases DB transactions before provider/tool requests and revokes previous pending consent. A successful verified preview stops the model loop and gives the UI a safe reference. The actual placement proof is only kept server-side for the next explicit confirmation. Commerce validates proof expiry, cart revision and fingerprint, and also enforces second confirmation for high value.
+
+## Module 5 — same-origin web application
+```text
+React + Vite compiled UI (FastAPI GET /)
+  ├── /api/auth/*      -> opaque account bearer
+  ├── /api/profile     -> authenticated preferences
+  ├── /api/restaurants -> official catalogue via commerce filters
+  ├── /api/cart        -> shared transactional cart
+  ├── /api/orders      -> server preview/explicit confirmation/tracking
+  └── /api/chat/stream -> Genie backend -> MCP SDK client -> same commerce
+```
+FastAPI serves only the production index, fixed food hero asset and built /assets directory, before the existing root MCP transport mount. Development proxy avoids CORS changes. SSE is parsed via authenticated fetch rather than EventSource (which cannot set the existing bearer header). No provider SDK/key in the browser. Pending manual confirmation capability remains in React memory; Genie returns a safe public reference only. No automatic placement or mutation retry.

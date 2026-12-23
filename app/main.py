@@ -20,6 +20,7 @@ from app.mcp_server import create_mcp
 from app.config import Settings
 from app.chat_api import router as chat_router
 from app.llm import GeminiProvider
+from app.frontend import mount_frontend
 from app.db import make_engine, make_session_factory
 from app.models import Dish, Restaurant, User, Cart, CartItem, Confirmation, Order, ChatSession
 
@@ -63,7 +64,7 @@ def create_app(settings: Settings | None = None, *, engine=None) -> FastAPI:
             if owned:
                 engine.dispose()
 
-    app = FastAPI(title="Twiggy Genie API", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="Twiggy Genie API", version="0.5.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
@@ -135,6 +136,7 @@ def create_app(settings: Settings | None = None, *, engine=None) -> FastAPI:
     app.include_router(router)
     app.include_router(commerce_router)
     app.include_router(chat_router)
+    mount_frontend(app)
     # Root mount must be last: SDK defines exact /mcp route (no redirect).
     app.mount("/", mcp_transport)
     app.state.mcp = mcp

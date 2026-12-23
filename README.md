@@ -229,3 +229,44 @@ Use action decline to reject. Alternatively, submit a new separate message "yes"
 - The model sees the user's chat text, a bounded recent history, diet, city, budget, allergens, and relevant tool results. The application does not send account passwords, bearer credentials, checkout capabilities, email, address or coordinates in profile context. Users should not type personal information into chat; Gemini free-tier data handling is subject to its own terms. This is a simulated food-ordering system, not a medical allergy guarantee or real purchase platform.
 - Additional common text restrictions are extracted conservatively and persisted through MCP. More complex requests are interpreted by the LLM and checked by the commerce service; arbitrary natural language is not formally verified. The database lease blocks overlapping chatbot turns for one user; external REST/MCP cart changes remain protected by cart revisions/fingerprints. Short-lived raw pending capabilities are server-only in the DB (the underlying commerce proofs are hashed); secure database access is required. The single active conversation per user is a deliberate MVP choice.
 - Official dataset remains unchanged. Live provider behavior and all 40 official intents must be evaluated separately. Provider configuration: https://ai.google.dev/gemini-api/docs/pricing and https://ai.google.dev/gemini-api/docs/function-calling.
+
+## Twiggy Genie web application (Module 5)
+
+The React/Vite application provides real signup and login, profile preferences, restaurant search and menu browsing, cart edits, simulated checkout, Genie chat with live server-sent MCP activity, and order tracking/cancellation. It uses existing authenticated backend routes. No API key is bundled in frontend code.
+
+### Start locally
+
+Node.js is required (Vite 8 requires Node 20.19+ within the 20.x line, or 22.12+). Check `node -v` and `npm -v`. Use the supported current LTS if your version is older.
+
+PowerShell, from the repository root (keep your existing private .env and database):
+
+```powershell
+cd frontend
+npm.cmd ci
+npm.cmd run build
+cd ..
+.\.venv\Scripts\python -m pytest -q
+.\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000 in a web browser. Register a local account, pick the actual supported city, set dietary/allergen preferences, search menus or ask Genie. Confirm every simulated order explicitly. Orders above ₹2,000 need a second explicit confirmation. The public MCP endpoint remains exactly /mcp; /docs and /ready are unchanged. No new database migration is needed for Module 5.
+
+The built app and API are served from the same origin. For frontend hot reload during development, keep the API running on port 8000, then run `npm.cmd run dev` in frontend/ and open the Vite port it prints (normally 5173); the configured proxy forwards API calls. For normal demo and deployment use the production build and FastAPI origin, not the Vite development server.
+
+### Verification
+
+The browser uses POST /api/chat/stream and parses real SSE tool_start, tool_result and final events. The MCP activity panel contains actual tool names, status, durations, and reported usage, not hidden chain-of-thought. The agent's visible message is only available at the final event. Orders are polled every 8 seconds while the orders page is open. A verified order preview is displayed before any place action; manual checkout uses REST, Genie checkout uses the chat confirmation reference. Both share commerce rules and server-side consent stages.
+
+Browser smoke (optional developer check; actual backend and MCP, scripted model provider, no API key or real purchase):
+
+```powershell
+.\.venv\Scripts\python -m pip install playwright
+.\.venv\Scripts\python -m playwright install chromium
+.\.venv\Scripts\python -m scripts.frontend_smoke
+```
+
+For the live Gemini provider, separately run the Module 4 smoke and try a real Genie message via the UI. Do not publish the personal .env, data/official, local database, node_modules, or frontend/dist. Build outputs are reproducible using package-lock.json. The illustrative photo is AI-generated editorial art, not a photo of any official dataset dish or restaurant.
+
+### Boundaries
+
+Authentication uses the existing short-lived opaque bearer; the UI stores it in sessionStorage (tab-scoped, readable by trusted frontend JS rather than an HttpOnly cookie). The production index has a restrictive same-origin Content Security Policy. No provider key is sent to the browser. Production HTTPS, a dedicated audit of browser/session security, distributed limiting and external deployment checks are later work. The app is simulated only, and allergy data is fictional. The UI has been checked with desktop and mobile Chromium; broad cross-browser and formal accessibility audits remain pending.
