@@ -2,7 +2,7 @@
 
 India AI Open 2026 — AI Engineer (Build). Fictional food-ordering service.
 
-**Current milestone:** Module 1, catalogue and authentication. Commerce, MCP transport, Genie agent, frontend, official LLM evaluation and public deployment are not implemented yet.
+**Current milestone:** Module 2, catalogue, authentication, commerce, carts, confirmations and order simulation. MCP transport, Genie agent, frontend, official LLM evaluation and public deployment are not implemented yet.
 
 ## Local setup (Windows PowerShell)
 
@@ -12,7 +12,7 @@ From the existing repository root:
 
 ```powershell
 .\.venv\Scripts\python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python -m alembic upgrade head
 .\.venv\Scripts\python -m app.seed
 .\.venv\Scripts\python -m pytest -q
@@ -62,10 +62,60 @@ Set DATABASE_URL in .env to a new empty PostgreSQL database; use the provider's 
 - Each evaluation request creates a new user, whose profile is immutable. Normal accounts can modify only their own profile.
 - Database uniqueness and foreign keys, structured request validation, no raw password/token values in response errors, request IDs, bounded per-process rate limiting.
 - Evaluation endpoint is intentionally accessible as specified. It needs deployment-level abuse protection and retention/cleanup planning.
-- Authentication alone does not prove ordering consent. Future commerce/MCP modules must enforce all order authorization, deterministic allergy/diet/budget/ETA checks and confirmation state.
+- Authentication alone does not prove ordering consent. Commerce enforces server-side diet, allergens, budget, ETA, restaurant availability, ownership and confirmation state. The future Genie agent must independently wait for explicit human consent before calling place_order.
 - Local HTTP is for development only. Use HTTPS in deployment.
-- Tests in this milestone are foundation, authentication and migration tests, not the official 40 LLM evaluations.
+- Tests in this milestone are foundation, authentication, migration and commerce/guardrail integration tests, not the official 40 LLM evaluations.
 
 ## AI assistance
 
 The initial catalogue module was developed with Claude and locally verified by Rucha. Module 1 was generated with ChatGPT and tested separately in its workspace; Rucha must rerun and inspect it locally before committing. This record describes actual assistance, not claimed student-authored code.
+
+
+## Commerce API (Module 2)
+
+All endpoints below require an authenticated bearer token. REST and the planned MCP adapter share the same service functions in `app/commerce.py`.
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | /api/restaurants/search | Search by query, cuisine, rating, price, diet, allergens, spice and ETA |
+| GET | /api/restaurants/{restaurant_id}/menu | Retrieve eligible menu items |
+| POST | /api/restaurants/menu | Retrieve filtered menu with constraints |
+| GET | /api/cart | View the cart, totals and current validation issues |
+| POST | /api/cart/items | Add quantity of a dish by ID |
+| PUT | /api/cart/items | Set exact quantity; zero removes it |
+| POST | /api/cart/replace | Atomic dish replacement |
+| PUT | /api/cart/constraints | Tighten current order constraints |
+| DELETE | /api/cart | Start a new empty cart |
+| POST | /api/orders/preview | Produce a five-minute cart-bound confirmation ID |
+| POST | /api/orders/place | Consume a valid confirmation ID; returns a second ID for high-value orders |
+| GET | /api/orders | Recent orders for authenticated user |
+| GET | /api/orders/{order_id} | Track simulated order |
+| POST | /api/orders/{order_id}/cancel | Cancel before dispatch |
+
+Example: for an evaluator profile in Bengaluru, use the token endpoint, then pass the bearer token to `POST /api/restaurants/search`:
+
+```json
+{"diet":"veg","allergens":["peanuts"],"max_total":300,"max_eta_minutes":30,"min_spice":3}
+```
+
+Only select catalogue dish IDs from a suitable result. Carry request-specific constraints into cart mutations (or first set them via the constraints endpoint); search is read-only and does not persist constraints. Example add request:
+
+```json
+{"dish_id":"D0005","quantity":1,"max_total":300,"allergens":["peanut"]}
+```
+
+The above example dish is vegetarian and costs ₹286, but its ETA depends on location. Add the actual user's requested ETA constraint when applicable.
+
+Call preview and show the returned cart. Place only after the human confirms; pass `{"confirmation_id":"<returned ID>"}`. Above ₹2,000 the first place call consumes the first ID and returns RECONFIRM_REQUIRED; display the warning and wait for a new explicit confirmation before submitting the second ID. Direct MCP bearer clients can submit IDs themselves; the server cannot independently verify their human's consent. Do not expose the placement tool to a Genie model until genuine consent is recorded.
+
+### Commerce business rules / assumptions
+
+- Prices in INR are integer rupees; total is sum of item price × quantity. The dataset does not specify taxes or delivery fees, so none are invented.
+- Profile budget is a hard upper bound until the authenticated user changes their normal profile. Explicit per-order max_total can only tighten it. A high-value request that conflicts with profile budget returns a budget conflict and high-value warning without modifying the cart. Evaluation profiles are immutable. This is deliberately conservative; official intent 5 contains a low default budget and a high-quantity request, so the agent should ask about the conflict and not place the order.
+- User coordinates are used when supplied; a city-only profile uses the mean restaurant coordinates in that city as a deterministic approximate location. ETA = prep time + ceil(Haversine distance / 30 km/h × 60), with a minimum one minute. Same-restaurant cart ETA uses maximum dish prep time; dataset does not model quantity-dependent preparation or traffic.
+- One restaurant per cart; no cross-city deliveries. Invalid/closed/unavailable choices are rejected. The dataset's is_open flag is authoritative; optional ENFORCE_OPEN_HOURS=true also applies IST opening hours (including overnight). Default false follows the organizer's dataset instructions and the existing Module 0 decision.
+- Restaurant descriptions are never returned to the agent-facing commerce API. Original data remains unchanged. Catalogue allergen lists were validated during ingestion; no medical guarantee about real foods is implied by this fictional dataset.
+- Cart revisions change after successful mutations; confirmation tokens are random and hashed at rest; previews expire after 300 seconds, are single-use, and bind the entire quoted cart and profile. Re-preview invalidates prior previews. Transaction locking serializes mutations for a user; a unique order confirmation digest is a second line of defense against duplicates.
+- Status transitions are accelerated for demos: 5/15/35/60 seconds to ACCEPTED/PREPARING/OUT_FOR_DELIVERY/DELIVERED. The simulator recalculates on tracking/list/cancel; no real delivery occurs. Cancellation is allowed before dispatch.
+- Local rate limiter is not a distributed production security control. Expired token/confirmation cleanup and realistic live PostgreSQL concurrency/load tests remain deployment follow-ups.
+

@@ -14,9 +14,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api import router
+from app.commerce_api import router as commerce_router
+from app.commerce import CommerceError
 from app.config import Settings
 from app.db import make_engine, make_session_factory
-from app.models import Dish, Restaurant, User
+from app.models import Dish, Restaurant, User, Cart, CartItem, Confirmation, Order
 
 log = logging.getLogger("twiggy")
 
@@ -53,7 +55,7 @@ def create_app(settings: Settings | None = None, *, engine=None) -> FastAPI:
         if owned:
             engine.dispose()
 
-    app = FastAPI(title="Twiggy Genie API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Twiggy Genie API", version="0.2.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
@@ -66,6 +68,11 @@ def create_app(settings: Settings | None = None, *, engine=None) -> FastAPI:
             {"loc": list(error["loc"]), "msg": error["msg"], "type": error["type"]}
             for error in exc.errors()
         ]})
+
+    @app.exception_handler(CommerceError)
+    async def commerce_error(request, exc):
+        return JSONResponse(status_code=exc.status, content={"detail": {"code": exc.code,
+            "message": exc.message, **exc.context}})
 
     @app.exception_handler(SQLAlchemyError)
     async def database_error(request, exc):
@@ -87,6 +94,8 @@ def create_app(settings: Settings | None = None, *, engine=None) -> FastAPI:
         else:
             response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
+        if path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
         # No query strings, bodies, token values or passwords in application logs.
         route = request.scope.get("route")
         log.info("request_id=%s method=%s route=%s status=%s duration_ms=%.1f",
@@ -104,6 +113,8 @@ def create_app(settings: Settings | None = None, *, engine=None) -> FastAPI:
             with Session(engine) as db:
                 db.execute(text("SELECT 1"))
                 db.execute(select(User.id).limit(1))
+                for model in (Cart, CartItem, Confirmation, Order):
+                    db.execute(select(model).limit(1))
                 counts = (db.scalar(select(func.count()).select_from(Restaurant)),
                           db.scalar(select(func.count()).select_from(Dish)))
                 if counts != (120, 3000):
@@ -113,6 +124,7 @@ def create_app(settings: Settings | None = None, *, engine=None) -> FastAPI:
         return {"status": "ready"}
 
     app.include_router(router)
+    app.include_router(commerce_router)
     return app
 
 

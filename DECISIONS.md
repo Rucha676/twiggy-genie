@@ -16,3 +16,14 @@
 - Address text and coordinates are distinct; city-only evaluator profiles have no inferred coordinates yet. ETA fallback policy belongs in the commerce module.
 - Rate limiting is bounded and per process; shared edge rate limiting, HTTPS, cleanup, and load testing are required before real production use. Public eval endpoint remains enabled for judges.
 - Official fixtures remain local and unchanged; keep them out of public Git until redistribution is authorized.
+
+## Module 2 — commerce and deterministic guardrails
+- Shared typed commerce service is independent of HTTP transport; REST adapter calls it directly, and MCP will use the same services.
+- Single-restaurant carts keyed by authenticated user, stable catalogue IDs, cart revision and persistent tightening of order-specific constraints. Zero quantity removes an item; atomic replacement avoids intermediate cart corruption.
+- Profile budget is enforced as a hard cap, not automatically overridden by an agent. A rejected high-value cart returns projected_total and requires_reconfirmation so the user can be asked about the conflict. Organizer intent 5 contains conflicting constraints; no special-cased answers.
+- Use Haversine, 30 km/h assumed mean delivery speed, city catalogue centroid when missing coordinates, and maximum prep minutes for a cart. No invented taxes or delivery charges.
+- Ingested is_open flag controls availability; optional clock-hours enforcement stays off by default per earlier decision.
+- Catalogue descriptions remain stored but are omitted from tool-facing response models (defense-in-depth). Allergy/diet/budget/ETA validation executes independently of LLM prompts.
+- Preview generates opaque five-minute, one-use proof bound to cart revision and a hash of its full snapshot plus profile. Every placement revalidates. Above ₹2,000 the first proof is consumed and replaced by a second; human consent must still be managed by Genie or external assistant.
+- Serialize commerce writes using a per-user database row update inside the transaction. Unique order confirmation digest prevents double insertion. Concurrent SQLite smoke test validates no duplicate order; live PostgreSQL is still untested.
+- Order items retain price/diet/allergen snapshots and a simulated time-based state machine. No real transaction/payment.
