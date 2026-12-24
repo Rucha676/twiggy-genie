@@ -135,3 +135,27 @@ Add your own `GEMINI_API_KEY` to the private `.env` file for real AI chat. Do no
 
 ## Live evaluation results
 All 40 official sample intents attempted: 23 passed, 11 need manual review, 6 execution errors. See [evaluation report](evals/RESULTS.md). These are local rubric results, not hidden judge scores.
+
+### Measured evaluation metrics
+Attempted: 40/40; judged (pass/fail): 23; pass: 23; fail: 0; needs review: 11; errors: 6.
+Latest attempts with observed guardrail violations: 0
+Average agent latency (ms): 11550.7; average tool calls: 4.0
+Estimated paid-tier model cost on latest attempts with complete usage: USD 0.187518 (38/40 measured). Not an invoice.
+
+## Feature status
+
+| Feature | Status |
+|---|---|
+| Authentication and commerce | Implemented |
+| 13 authenticated MCP tools | Implemented |
+| Gemini conversational agent | Implemented |
+| Clarification and multi-turn cart edits | Implemented |
+| Deterministic guardrails | Implemented |
+| React frontend and cloud deployment | Live |
+| Official evaluations | All 40 attempted; 23 passed |
+| Voice interface | Not implemented |
+| Production load testing | Not completed |
+
+### Test access
+
+Use the documented /api/eval/token endpoint for isolated evaluator access, or create an individual demo account using the live application's signup page. No shared account credentials are published.
