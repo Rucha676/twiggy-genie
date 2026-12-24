@@ -66,13 +66,26 @@ def _configured_list(key: str):
     return [value.strip() for value in os.getenv(key, "").split(",") if value.strip()]
 
 
+def _public_hosts():
+    """Hostnames this deployment is reachable at. Render sets RENDER_EXTERNAL_HOSTNAME itself;
+    PUBLIC_HOSTNAME covers custom domains. Never a wildcard: DNS-rebinding protection stays on."""
+    hosts, origins = [], []
+    for key in ("PUBLIC_HOSTNAME", "RENDER_EXTERNAL_HOSTNAME"):
+        name = os.getenv(key, "").strip().removeprefix("https://").removeprefix("http://").strip("/")
+        if name and "*" not in name:
+            hosts += [name, name + ":*"]
+            origins.append("https://" + name)
+    return hosts, origins
+
+
 def transport_settings():
     # The SDK validates Host and Origin for DNS rebinding protection.
     hosts = ["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*", "[::1]", "[::1]:*"]
     origins = ["http://127.0.0.1", "http://127.0.0.1:*", "http://localhost", "http://localhost:*", "http://[::1]", "http://[::1]:*"]
+    public_hosts, public_origins = _public_hosts()
     return TransportSecuritySettings(enable_dns_rebinding_protection=True,
-        allowed_hosts=list(dict.fromkeys(hosts+_configured_list("MCP_ALLOWED_HOSTS"))),
-        allowed_origins=list(dict.fromkeys(origins+_configured_list("MCP_ALLOWED_ORIGINS"))))
+        allowed_hosts=list(dict.fromkeys(hosts+public_hosts+_configured_list("MCP_ALLOWED_HOSTS"))),
+        allowed_origins=list(dict.fromkeys(origins+public_origins+_configured_list("MCP_ALLOWED_ORIGINS"))))
 
 
 def _validation_error(exc):
