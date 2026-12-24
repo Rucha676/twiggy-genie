@@ -50,3 +50,9 @@
 - Keep the established bearer contract and use tab-scoped sessionStorage; logout revokes tokens. This is not an HttpOnly-cookie session. The browser never receives the Gemini key.
 - Use real fetch SSE tool events, no fake progress. Live model responses remain full final messages, not token streams. Use server-approved cart reviews, separate human confirmation per high-value stage, no automatic retries on uncertain purchase results. Poll orders only while the Orders view is active.
 - Test real Chromium flows against a seeded temporary SQLite backend and actual MCP, injecting a scripted model only in the test script. Live provider verification on the user's machine and official eval still required; don't equate deterministic browser smoke with model accuracy.
+
+## Deployment and M6
+- Use Render Docker Free in Singapore + Neon Postgres; seed from the laptop rather than commit organizer data. Free instances can sleep, so verify health before evaluation. No paid resources without approval.
+- Bulk seed uses 80-row dialect-specific upserts and scoped allergen synchronization in one transaction; it is repeatable and preserves IDs and existing orders. Actual hosted seed succeeded (120, 3000, 3133).
+- Keep official sample evaluation independent of app code. Each case gets a new identity; save every completed attempt. Report conservative pass coverage as well as judged rate, heuristic checks and unverified outcomes. Do not turn ambiguous cases or provider errors into passes. Keep raw evidence local and publish only permission-safe reviewed summary.
+- Direct MCP clients obtain human confirmation themselves; internal Genie server controls placement. The high-value sample may conflict with its profile cap; do not bypass the cap to reach checkout.
